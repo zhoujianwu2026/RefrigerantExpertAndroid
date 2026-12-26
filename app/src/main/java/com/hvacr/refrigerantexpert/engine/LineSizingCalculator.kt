@@ -120,9 +120,9 @@ object LineSizingCalculator {
                 refPBar = pe
             }
             LineType.DISCHARGE -> {
-                val s2Is = CoolPropBridge.fromPS(fluid, pc, s1.sKjKgK)
+                val s2Is = CoolPropBridge.resolvePS(fluid, pc, s1.sKjKgK)
                 val h2 = if (s2Is != null) s1.hKjKg + (s2Is.hKjKg - s1.hKjKg) / 0.72 else s1.hKjKg + 40.0
-                lineState = CoolPropBridge.fromHP(fluid, h2, pc) ?: s1
+                lineState = CoolPropBridge.resolveHP(fluid, h2, pc) ?: s1
                 refPBar = pc
             }
             LineType.LIQUID -> {

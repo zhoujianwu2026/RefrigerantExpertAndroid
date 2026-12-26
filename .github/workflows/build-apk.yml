@@ -50,8 +50,8 @@ jobs:
       - name: Rename APKs for phone download
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/RefrigerantExpert-v1.0.0-arm64-release.apk
-          cp app/build/outputs/apk/debug/app-debug.apk dist/RefrigerantExpert-v1.0.0-arm64-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/RefrigerantExpert-v1.0.1-arm64-release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/RefrigerantExpert-v1.0.1-arm64-debug.apk
           ls -lh dist/
 
       - name: Upload Release APK Artifact
@@ -64,10 +64,10 @@ jobs:
       - name: Publish GitHub Release (direct phone download)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0-build-${{ github.run_number }}
-          name: 制冷剂计算助手 v1.0.0 (Build ${{ github.run_number }})
+          tag_name: v1.0.1-build-${{ github.run_number }}
+          name: 制冷剂计算助手 v1.0.1 (Build ${{ github.run_number }})
           body: |
-            离线 CoolProp C++ 引擎版 Android 安装包（arm64-v8a）。
-            推荐直接下载 `RefrigerantExpert-v1.0.0-arm64-release.apk` 传到手机安装。
+            修复混合冷媒（R-410A / R-407C / R-449A / R-454B / R-513A / R-515B / R-404A）在循环计算与排气管选型中的等熵压缩（PS）与压焓反算（HP）收敛失败问题。
+            推荐直接下载 `RefrigerantExpert-v1.0.1-arm64-release.apk` 覆盖安装。
           files: dist/*.apk
           make_latest: true

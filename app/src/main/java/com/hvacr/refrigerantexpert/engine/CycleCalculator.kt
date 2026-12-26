@@ -185,22 +185,22 @@ object CycleCalculator {
             val dhMax = if (s1Max != null) max(0.0, s1Max.hKjKg - s1Evap.hKjKg) else 0.0
             val dhIhx = eff * dhMax
             if (dhIhx > 0.1) {
-                s1Comp = CoolPropBridge.fromHP(fluid, s1Evap.hKjKg + dhIhx, pSuction) ?: s1Evap
-                s3Exp = CoolPropBridge.fromHP(fluid, s3Cond.hKjKg - dhIhx, pc) ?: s3Cond
+                s1Comp = CoolPropBridge.resolveHP(fluid, s1Evap.hKjKg + dhIhx, pSuction) ?: s1Evap
+                s3Exp = CoolPropBridge.resolveHP(fluid, s3Cond.hKjKg - dhIhx, pc) ?: s3Cond
             }
         }
 
-        // Isentropic compression -> actual discharge
-        val s2Is = CoolPropBridge.fromPS(fluid, pDischarge, s1Comp.sKjKgK)
-            ?: return null to "等熵压缩计算失败"
+        // Isentropic compression -> actual discharge (uses robust PS / HP solvers for mixtures)
+        val s2Is = CoolPropBridge.resolvePS(fluid, pDischarge, s1Comp.sKjKgK)
+            ?: return null to "等熵压缩计算失败 (${CoolPropBridge.lastError().take(80)})"
         val safeEtaIs = etaIs.coerceIn(0.35, 0.99)
         val h2Act = s1Comp.hKjKg + (s2Is.hKjKg - s1Comp.hKjKg) / safeEtaIs
-        val s2 = CoolPropBridge.fromHP(fluid, h2Act, pDischarge)
-            ?: return null to "实际排气状态计算失败"
+        val s2 = CoolPropBridge.resolveHP(fluid, h2Act, pDischarge)
+            ?: return null to "实际排气状态计算失败 (${CoolPropBridge.lastError().take(80)})"
 
         // Isenthalpic expansion
-        val s4 = CoolPropBridge.fromHP(fluid, s3Exp.hKjKg, pe)
-            ?: return null to "节流出口状态计算失败"
+        val s4 = CoolPropBridge.resolveHP(fluid, s3Exp.hKjKg, pe)
+            ?: return null to "节流出口状态计算失败 (${CoolPropBridge.lastError().take(80)})"
 
         val qEvapUnit = s1Evap.hKjKg - s4.hKjKg
         val qCondUnit = s2.hKjKg - s3Cond.hKjKg

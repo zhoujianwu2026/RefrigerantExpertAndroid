@@ -18,6 +18,7 @@
 namespace {
 
 std::mutex g_mutex;
+std::string g_lastError;
 std::map<std::string, std::shared_ptr<CoolProp::AbstractState>> g_stateCache;
 
 std::vector<double> parseFractions(const std::string& csv) {
@@ -145,9 +146,19 @@ Java_com_hvacr_refrigerantexpert_engine_CoolPropBridge_nativeEvalState(
         env->SetDoubleArrayRegion(out, 0, 10, vals);
         return out;
     } catch (const std::exception& e) {
-        LOGE("nativeEvalState error: %s", e.what());
+        g_lastError = e.what();
+        LOGE("nativeEvalState error (pair=%d, v1=%.4f, v2=%.4f): %s", pairCode, v1, v2, e.what());
         return nullptr;
     }
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_hvacr_refrigerantexpert_engine_CoolPropBridge_nativeLastError(
+    JNIEnv* env,
+    jobject /* thiz */
+) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return env->NewStringUTF(g_lastError.c_str());
 }
 
 /**
