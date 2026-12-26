@@ -50,8 +50,8 @@ jobs:
       - name: Rename APKs for phone download
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/RefrigerantExpert-v1.0.2-arm64-release.apk
-          cp app/build/outputs/apk/debug/app-debug.apk dist/RefrigerantExpert-v1.0.2-arm64-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/RefrigerantExpert-v1.0.3-arm64-release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/RefrigerantExpert-v1.0.3-arm64-debug.apk
           ls -lh dist/
 
       - name: Upload Release APK Artifact
@@ -64,12 +64,11 @@ jobs:
       - name: Publish GitHub Release (direct phone download)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.2-build-${{ github.run_number }}
-          name: 制冷剂计算助手 v1.0.2 (Build ${{ github.run_number }})
+          tag_name: v1.0.3-build-${{ github.run_number }}
+          name: 制冷剂计算助手 v1.0.3 (Build ${{ github.run_number }})
           body: |
-            - 顶部指标改为：制冷EER | 制热COP | 压缩比 | 排气温度
-            - 性能总结增加制热量；复叠模式支持给定低温或高温排量并同时输出另一级排量
-            - 修复 R-515B（R1234ze(E)/R227ea）缺少二元交互参数导致无法计算饱和压力的问题
-            推荐直接下载 `RefrigerantExpert-v1.0.2-arm64-release.apk` 覆盖安装。
+            - 将 R-410A、R-407C、R-404A 切换为 CoolProp 原生伪纯质高精度 Helmholtz EOS，彻底解决 R-410A 冷凝温度超过 55℃ 的收敛失败问题，支持计算至 65℃+（接近临界点 71.3℃）
+            - 同时大幅提升计算速度与等熵/压焓求解稳定性
+            推荐直接下载 `RefrigerantExpert-v1.0.3-arm64-release.apk` 覆盖安装。
           files: dist/*.apk
           make_latest: true

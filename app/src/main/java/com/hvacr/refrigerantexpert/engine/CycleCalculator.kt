@@ -87,28 +87,33 @@ data class CycleResult(
 object CycleCalculator {
 
     private fun resolveSatPressure(fluid: RefrigerantSpec, targetTC: Double, basis: TempBasis): Double? {
-        return when (basis) {
+        val raw = when (basis) {
             TempBasis.DEW -> CoolPropBridge.fromQT(fluid, 1.0, targetTC)?.pBar
             TempBasis.BUBBLE -> CoolPropBridge.fromQT(fluid, 0.0, targetTC)?.pBar
             TempBasis.MEAN -> {
                 if (!fluid.isBlendWithGlide) {
                     CoolPropBridge.fromQT(fluid, 1.0, targetTC)?.pBar
                 } else {
-                    val pDew = CoolPropBridge.fromQT(fluid, 1.0, targetTC)?.pBar ?: return null
-                    val pBub = CoolPropBridge.fromQT(fluid, 0.0, targetTC)?.pBar ?: return null
-                    // Refine mean temperature iteratively
-                    var p = 0.5 * (pDew + pBub)
-                    repeat(4) {
-                        val t0 = CoolPropBridge.fromPQ(fluid, p, 0.0)?.tC ?: return@repeat
-                        val t1 = CoolPropBridge.fromPQ(fluid, p, 1.0)?.tC ?: return@repeat
-                        val err = targetTC - 0.5 * (t0 + t1)
-                        val pNext = CoolPropBridge.fromQT(fluid, 0.5, targetTC + err)?.pBar
-                        if (pNext != null && pNext.isFinite()) p = pNext
+                    val pDew = CoolPropBridge.fromQT(fluid, 1.0, targetTC)?.pBar
+                    val pBub = CoolPropBridge.fromQT(fluid, 0.0, targetTC)?.pBar
+                    if (pDew != null && pBub != null) {
+                        // Refine mean temperature iteratively
+                        var p = 0.5 * (pDew + pBub)
+                        repeat(4) {
+                            val t0 = CoolPropBridge.fromPQ(fluid, p, 0.0)?.tC ?: return@repeat
+                            val t1 = CoolPropBridge.fromPQ(fluid, p, 1.0)?.tC ?: return@repeat
+                            val err = targetTC - 0.5 * (t0 + t1)
+                            val pNext = CoolPropBridge.fromQT(fluid, 0.5, targetTC + err)?.pBar
+                            if (pNext != null && pNext.isFinite()) p = pNext
+                        }
+                        p
+                    } else {
+                        pDew ?: pBub
                     }
-                    p
                 }
             }
         }
+        return raw ?: CoolPropBridge.fromQT(fluid, 0.5, targetTC)?.pBar
     }
 
     private fun buildDome(fluid: RefrigerantSpec, tLowHint: Double): Pair<List<PhPoint>, List<PhPoint>> {

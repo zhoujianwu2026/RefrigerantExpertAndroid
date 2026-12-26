@@ -37,9 +37,9 @@ object FluidCatalog {
             nbpC = -51.4,
             tCritC = 71.3,
             pCritBar = 49.0,
-            coolPropComponents = "R32&R125",
-            massFracsCsv = "0.50,0.50",
-            compositionDesc = "R-32 50% / R-125 50%",
+            coolPropComponents = "R410A",
+            massFracsCsv = "",
+            compositionDesc = "R-32 50% / R-125 50% (伪纯质高精度EOS)",
             applicationNote = "商用空调 / 热泵主力工质",
             defaultFav = true
         ),
@@ -70,9 +70,9 @@ object FluidCatalog {
             nbpC = -43.6,
             tCritC = 86.2,
             pCritBar = 46.2,
-            coolPropComponents = "R32&R125&R134a",
-            massFracsCsv = "0.23,0.25,0.52",
-            compositionDesc = "R-32 23% / R-125 25% / R-134a 52%",
+            coolPropComponents = "R407C",
+            massFracsCsv = "",
+            compositionDesc = "R-32 23% / R-125 25% / R-134a 52% (伪纯质EOS)",
             applicationNote = "R-22 常见替代（含较大温度滑移）",
             defaultFav = true
         ),
@@ -118,9 +118,9 @@ object FluidCatalog {
             nbpC = -46.2,
             tCritC = 72.1,
             pCritBar = 37.3,
-            coolPropComponents = "R125&R143a&R134a",
-            massFracsCsv = "0.44,0.52,0.04",
-            compositionDesc = "R-125 44% / R-143a 52% / R-134a 4%",
+            coolPropComponents = "R404A",
+            massFracsCsv = "",
+            compositionDesc = "R-125 44% / R-143a 52% / R-134a 4% (伪纯质EOS)",
             applicationNote = "传统低温冷链 / 冷库机组"
         ),
         RefrigerantSpec(
