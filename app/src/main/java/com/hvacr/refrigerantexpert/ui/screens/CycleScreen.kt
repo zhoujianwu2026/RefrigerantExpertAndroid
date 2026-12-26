@@ -46,7 +46,14 @@ fun CycleScreen(vm: MainViewModel, onShowToast: (String) -> Unit) {
             CycleConfigType.entries.forEach { cfg ->
                 val selected = inp.configType == cfg
                 FilledTonalButton(
-                    onClick = { vm.updateCycleInput { it.copy(configType = cfg) } },
+                    onClick = {
+                        vm.updateCycleInput {
+                            val nextLock = if (cfg != CycleConfigType.CASCADE && it.lockMode == LockMode.HIGH_DISPLACEMENT) {
+                                LockMode.DISPLACEMENT
+                            } else it.lockMode
+                            it.copy(configType = cfg, lockMode = nextLock)
+                        }
+                    },
                     modifier = Modifier.weight(1f).height(36.dp),
                     contentPadding = PaddingValues(horizontal = 4.dp),
                     shape = RoundedCornerShape(9.dp),
@@ -74,45 +81,98 @@ fun CycleScreen(vm: MainViewModel, onShowToast: (String) -> Unit) {
             }
         }
 
-        // Primary KPI Cards
+        // Primary KPI Cards: 制冷EER | 制热COP | 压缩比 | 排气温度
         if (res != null && res.errorMessage == null) {
-            val isHp = inp.configType == CycleConfigType.HEAT_PUMP
+            val isCascade = inp.configType == CycleConfigType.CASCADE
+            val eerValue = if (u.system == UnitSystem.IP) res.copCooling * 3.4121416 else res.copCooling
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 KpiCard(
-                    title = if (isHp) "制热 COP" else "制冷 COP",
-                    value = String.format("%.2f", if (isHp) res.copHeating else res.copCooling),
+                    title = "制冷EER",
+                    value = String.format("%.2f", eerValue),
                     highlight = true,
                     modifier = Modifier.weight(1f)
                 )
                 KpiCard(
-                    title = if (inp.configType == CycleConfigType.CASCADE) "低温压比" else "压缩比",
+                    title = "制热COP",
+                    value = String.format("%.2f", res.copHeating),
+                    highlight = inp.configType == CycleConfigType.HEAT_PUMP,
+                    modifier = Modifier.weight(1f)
+                )
+                KpiCard(
+                    title = if (isCascade) "低温压比" else "压缩比",
                     value = String.format("%.2f", res.pressureRatio),
                     modifier = Modifier.weight(1f)
                 )
                 KpiCard(
-                    title = "排气温度",
+                    title = if (isCascade) "低温排温" else "排气温度",
                     value = "${u.formatT(res.dischargeTC)}${u.tUnit}",
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            // Secondary Metrics Strip
+            // Energy & Sizing Summary Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    MiniMetric("制冷量", "${u.formatCap(res.evapCapKw)} ${u.capUnit}")
-                    MiniMetric("功耗", "${u.formatCap(res.compWorkKw)} ${u.capUnit}")
-                    MiniMetric("排量", "${u.formatDisp(res.theoreticalDispM3h)} ${u.dispUnit}")
-                    MiniMetric("流量", "${u.formatFlow(res.massFlowKgS)} ${u.flowUnit}")
+                    // Row 1: 制冷量 | 制热量 | 功耗
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        MiniMetric("制冷量", "${u.formatCap(res.evapCapKw)} ${u.capUnit}", Modifier.weight(1f))
+                        MiniMetric("制热量", "${u.formatCap(res.condCapKw)} ${u.capUnit}", Modifier.weight(1f))
+                        MiniMetric(
+                            if (isCascade) "总功耗" else "功耗",
+                            "${u.formatCap(res.compWorkKw)} ${u.capUnit}",
+                            Modifier.weight(1f)
+                        )
+                    }
+                    Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                    if (isCascade) {
+                        // Row 2 (Cascade): Both Low-Stage & High-Stage Compressor Displacements for easy selection
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            MiniMetric(
+                                "低温排量 (${res.fluid.displayName})",
+                                "${u.formatDisp(res.theoreticalDispM3h)} ${u.dispUnit}",
+                                Modifier.weight(1f),
+                                highlight = inp.lockMode != LockMode.DISPLACEMENT
+                            )
+                            MiniMetric(
+                                "高温排量 (${res.highFluid?.displayName ?: "—"})",
+                                "${u.formatDisp(res.highTheoreticalDispM3h ?: Double.NaN)} ${u.dispUnit}",
+                                Modifier.weight(1f),
+                                highlight = inp.lockMode != LockMode.HIGH_DISPLACEMENT
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            MiniMetric("低温/高温功耗", "${u.formatCap(res.lowCompWorkKw ?: Double.NaN)} / ${u.formatCap(res.highCompWorkKw ?: Double.NaN)}", Modifier.weight(1f))
+                            MiniMetric("高温压比/排温", "${String.format("%.2f", res.highPressureRatio ?: Double.NaN)} / ${u.formatT(res.highDischargeTC ?: Double.NaN)}${u.tUnit}", Modifier.weight(1f))
+                        }
+                    } else {
+                        // Row 2 (Single/IHX/HP): 排量 | 流量
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            MiniMetric("理论排量", "${u.formatDisp(res.theoreticalDispM3h)} ${u.dispUnit}", Modifier.weight(1f))
+                            MiniMetric("质量流量", "${u.formatFlow(res.massFlowKgS)} ${u.flowUnit}", Modifier.weight(1f))
+                        }
+                    }
                 }
             }
 
@@ -235,29 +295,65 @@ fun CycleScreen(vm: MainViewModel, onShowToast: (String) -> Unit) {
                     }
                 }
 
-                // Capacity <-> Displacement Mutual Lock (CRE 1.0 behavior)
+                // Capacity <-> Displacement Mutual Lock (Cascade supports Low-stage OR High-stage displacement)
                 Divider(color = MaterialTheme.colorScheme.outline)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
-                        selected = inp.lockMode == LockMode.CAPACITY,
-                        onClick = { vm.updateCycleInput { it.copy(lockMode = LockMode.CAPACITY) } },
-                        label = { Text("给定冷量/热量") }
-                    )
-                    FilterChip(
-                        selected = inp.lockMode == LockMode.DISPLACEMENT,
-                        onClick = { vm.updateCycleInput { it.copy(lockMode = LockMode.DISPLACEMENT) } },
-                        label = { Text("给定理论排量") }
-                    )
-                }
-                if (inp.lockMode == LockMode.CAPACITY) {
-                    NumField(
-                        if (inp.configType == CycleConfigType.HEAT_PUMP) "制热量 (kW)" else "制冷量 (kW)",
-                        inp.capacityKw,
-                        Modifier.fillMaxWidth()
-                    ) { v -> vm.updateCycleInput { it.copy(capacityKw = v.coerceAtLeast(0.1)) } }
+                if (inp.configType == CycleConfigType.CASCADE) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = inp.lockMode == LockMode.CAPACITY,
+                            onClick = { vm.updateCycleInput { it.copy(lockMode = LockMode.CAPACITY) } },
+                            label = { Text("给定冷量") }
+                        )
+                        FilterChip(
+                            selected = inp.lockMode == LockMode.DISPLACEMENT,
+                            onClick = { vm.updateCycleInput { it.copy(lockMode = LockMode.DISPLACEMENT) } },
+                            label = { Text("给定低温排量") }
+                        )
+                        FilterChip(
+                            selected = inp.lockMode == LockMode.HIGH_DISPLACEMENT,
+                            onClick = { vm.updateCycleInput { it.copy(lockMode = LockMode.HIGH_DISPLACEMENT) } },
+                            label = { Text("给定高温排量") }
+                        )
+                    }
                 } else {
-                    NumField("压缩机理论排量 (m³/h)", inp.displacementM3h, Modifier.fillMaxWidth()) { v ->
-                        vm.updateCycleInput { it.copy(displacementM3h = v.coerceAtLeast(0.1)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = inp.lockMode == LockMode.CAPACITY,
+                            onClick = { vm.updateCycleInput { it.copy(lockMode = LockMode.CAPACITY) } },
+                            label = { Text("给定冷量/热量") }
+                        )
+                        FilterChip(
+                            selected = inp.lockMode != LockMode.CAPACITY,
+                            onClick = { vm.updateCycleInput { it.copy(lockMode = LockMode.DISPLACEMENT) } },
+                            label = { Text("给定理论排量") }
+                        )
+                    }
+                }
+                when {
+                    inp.lockMode == LockMode.CAPACITY -> {
+                        NumField(
+                            if (inp.configType == CycleConfigType.HEAT_PUMP) "制热量 (kW)" else "制冷量 (kW)",
+                            inp.capacityKw,
+                            Modifier.fillMaxWidth()
+                        ) { v -> vm.updateCycleInput { it.copy(capacityKw = v.coerceAtLeast(0.1)) } }
+                    }
+                    inp.configType == CycleConfigType.CASCADE && inp.lockMode == LockMode.HIGH_DISPLACEMENT -> {
+                        NumField(
+                            "高温级压缩机理论排量 (m³/h · ${inp.cascadeHighFluidId})",
+                            inp.highDisplacementM3h,
+                            Modifier.fillMaxWidth()
+                        ) { v -> vm.updateCycleInput { it.copy(highDisplacementM3h = v.coerceAtLeast(0.1)) } }
+                    }
+                    else -> {
+                        NumField(
+                            if (inp.configType == CycleConfigType.CASCADE) "低温级压缩机理论排量 (m³/h · ${fluid.displayName})"
+                            else "压缩机理论排量 (m³/h)",
+                            inp.displacementM3h,
+                            Modifier.fillMaxWidth()
+                        ) { v -> vm.updateCycleInput { it.copy(displacementM3h = v.coerceAtLeast(0.1)) } }
                     }
                 }
 
@@ -350,8 +446,9 @@ private fun KpiCard(title: String, value: String, highlight: Boolean = false, mo
             Spacer(Modifier.height(2.dp))
             Text(
                 value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
                 color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
             )
         }
@@ -359,10 +456,21 @@ private fun KpiCard(title: String, value: String, highlight: Boolean = false, mo
 }
 
 @Composable
-private fun MiniMetric(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+private fun MiniMetric(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    highlight: Boolean = false
+) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(
+            value,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 

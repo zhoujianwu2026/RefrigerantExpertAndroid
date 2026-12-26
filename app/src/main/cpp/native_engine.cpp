@@ -19,7 +19,42 @@ namespace {
 
 std::mutex g_mutex;
 std::string g_lastError;
+bool g_mixingRulesApplied = false;
 std::map<std::string, std::shared_ptr<CoolProp::AbstractState>> g_stateCache;
+
+std::vector<std::string> splitComponents(const std::string& components) {
+    std::vector<std::string> out;
+    std::stringstream ss(components);
+    std::string item;
+    while (std::getline(ss, item, '&')) {
+        if (!item.empty()) out.push_back(item);
+    }
+    return out;
+}
+
+void ensureSimpleMixingRules() {
+    if (g_mixingRulesApplied) return;
+    g_mixingRulesApplied = true;
+    // R-515B (R1234ze(E) / R227ea) lacks a fitted binary interaction parameter in CoolProp v6.6.0 HEOS.
+    try {
+        CoolProp::apply_simple_mixing_rule("R1234ze(E)", "R227ea", "Lorentz-Berthelot");
+    } catch (...) {
+        // Ignore if already defined in newer CoolProp versions.
+    }
+}
+
+void applyFallbackPairs(const std::string& components) {
+    auto comps = splitComponents(components);
+    for (size_t i = 0; i < comps.size(); ++i) {
+        for (size_t j = i + 1; j < comps.size(); ++j) {
+            try {
+                CoolProp::apply_simple_mixing_rule(comps[i], comps[j], "Lorentz-Berthelot");
+            } catch (...) {
+                // Skip pairs that already have fitted parameters.
+            }
+        }
+    }
+}
 
 std::vector<double> parseFractions(const std::string& csv) {
     std::vector<double> result;
@@ -35,23 +70,33 @@ std::vector<double> parseFractions(const std::string& csv) {
 
 /**
  * Returns a cached CoolProp AbstractState instance.
- * - For pure fluids: components = "R134a", massFracsCsv = ""
- * - For blends (including R-515B, R-407C, R-449A, R-454B, R-513A, R-404A, R-410A):
- *   components = "R1234ze(E)&R227ea", massFracsCsv = "0.911,0.089"
+ * Automatically applies Lorentz-Berthelot mixing rules for pairs lacking HEOS BIP (e.g. R-515B),
+ * and falls back to Peng-Robinson ("PR") cubic EOS if HEOS still fails to initialize.
  */
 std::shared_ptr<CoolProp::AbstractState> getState(
     const std::string& components,
     const std::string& massFracsCsv
 ) {
+    ensureSimpleMixingRules();
+
     const std::string key = components + "|" + massFracsCsv;
     auto it = g_stateCache.find(key);
     if (it != g_stateCache.end()) {
         return it->second;
     }
 
-    std::shared_ptr<CoolProp::AbstractState> st(
-        CoolProp::AbstractState::factory("HEOS", components)
-    );
+    std::shared_ptr<CoolProp::AbstractState> st;
+    try {
+        st.reset(CoolProp::AbstractState::factory("HEOS", components));
+    } catch (const std::exception&) {
+        try {
+            applyFallbackPairs(components);
+            st.reset(CoolProp::AbstractState::factory("HEOS", components));
+        } catch (const std::exception&) {
+            st.reset(CoolProp::AbstractState::factory("PR", components));
+        }
+    }
+
     if (!massFracsCsv.empty()) {
         auto fracs = parseFractions(massFracsCsv);
         if (!fracs.empty()) {

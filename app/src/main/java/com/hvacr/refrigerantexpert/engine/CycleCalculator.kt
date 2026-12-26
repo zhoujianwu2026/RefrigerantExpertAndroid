@@ -12,7 +12,8 @@ enum class CycleConfigType(val label: String, val shortLabel: String) {
 
 enum class LockMode(val label: String) {
     CAPACITY("锁定冷量/热量"),
-    DISPLACEMENT("锁定理论排量")
+    DISPLACEMENT("锁定理论排量"),
+    HIGH_DISPLACEMENT("锁定高温排量")
 }
 
 enum class TempBasis(val label: String) {
@@ -39,7 +40,8 @@ data class CycleInput(
     // Cascade specific
     val cascadeHighFluidId: String = "R-134a",
     val cascadeMidTC: Double = -10.0,
-    val cascadeHxApproachK: Double = 5.0
+    val cascadeHxApproachK: Double = 5.0,
+    val highDisplacementM3h: Double = 18.0
 )
 
 data class CycleStatePoint(
@@ -77,6 +79,8 @@ data class CycleResult(
     val highPressureRatio: Double? = null,
     val highDischargeTC: Double? = null,
     val highMassFlowKgS: Double? = null,
+    val highTheoreticalDispM3h: Double? = null,
+    val lowCompWorkKw: Double? = null,
     val errorMessage: String? = null
 )
 
@@ -320,49 +324,105 @@ object CycleCalculator {
 
         // Two-stage Cascade Cycle
         val highFluid = FluidCatalog.byId(input.cascadeHighFluidId)
-        val (lowRes, lowErr) = solveSingleStage(
-            fluid = fluid,
-            evapTC = input.evapTC,
-            condTC = input.cascadeMidTC,
-            superheatK = input.superheatK,
-            subcoolingK = input.subcoolingK,
-            etaIs = input.isentropicEff,
-            etaVol = input.volumetricEff,
-            suctionDpBar = input.suctionDpBar,
-            dischargeDpBar = input.dischargeDpBar,
-            useIhx = false,
-            ihxEff = 0.0,
-            tempBasis = input.tempBasis,
-            lockMode = input.lockMode,
-            targetCapacityKw = input.capacityKw,
-            targetDispM3h = input.displacementM3h,
-            isHeatPump = false
-        )
-        if (lowRes == null) {
-            return emptyError(fluid, input.configType, "低温级: ${lowErr ?: "计算失败"}")
-        }
-
         val highEvapTC = input.cascadeMidTC - input.cascadeHxApproachK
-        val (highRes, highErr) = solveSingleStage(
-            fluid = highFluid,
-            evapTC = highEvapTC,
-            condTC = input.condTC,
-            superheatK = input.superheatK,
-            subcoolingK = input.subcoolingK,
-            etaIs = input.isentropicEff,
-            etaVol = input.volumetricEff,
-            suctionDpBar = 0.0,
-            dischargeDpBar = 0.0,
-            useIhx = false,
-            ihxEff = 0.0,
-            tempBasis = input.tempBasis,
-            lockMode = LockMode.CAPACITY,
-            targetCapacityKw = lowRes.condCapKw,
-            targetDispM3h = 0.0,
-            isHeatPump = false
-        )
-        if (highRes == null) {
-            return emptyError(fluid, input.configType, "高温级(${highFluid.displayName}): ${highErr ?: "计算失败"}")
+
+        val lowRes: CycleResult
+        val highRes: CycleResult
+
+        if (input.lockMode == LockMode.HIGH_DISPLACEMENT) {
+            // Solve high stage first from given high-stage compressor displacement
+            val (hRes, hErr) = solveSingleStage(
+                fluid = highFluid,
+                evapTC = highEvapTC,
+                condTC = input.condTC,
+                superheatK = input.superheatK,
+                subcoolingK = input.subcoolingK,
+                etaIs = input.isentropicEff,
+                etaVol = input.volumetricEff,
+                suctionDpBar = 0.0,
+                dischargeDpBar = 0.0,
+                useIhx = false,
+                ihxEff = 0.0,
+                tempBasis = input.tempBasis,
+                lockMode = LockMode.DISPLACEMENT,
+                targetCapacityKw = 0.0,
+                targetDispM3h = input.highDisplacementM3h,
+                isHeatPump = false
+            )
+            if (hRes == null) {
+                return emptyError(fluid, input.configType, "高温级(${highFluid.displayName}): ${hErr ?: "计算失败"}")
+            }
+            highRes = hRes
+
+            // Cascade HX balance: low-stage condensing heat = high-stage evaporating cooling capacity
+            val (lRes, lErr) = solveSingleStage(
+                fluid = fluid,
+                evapTC = input.evapTC,
+                condTC = input.cascadeMidTC,
+                superheatK = input.superheatK,
+                subcoolingK = input.subcoolingK,
+                etaIs = input.isentropicEff,
+                etaVol = input.volumetricEff,
+                suctionDpBar = input.suctionDpBar,
+                dischargeDpBar = input.dischargeDpBar,
+                useIhx = false,
+                ihxEff = 0.0,
+                tempBasis = input.tempBasis,
+                lockMode = LockMode.CAPACITY,
+                targetCapacityKw = highRes.evapCapKw,
+                targetDispM3h = 0.0,
+                isHeatPump = true // Matches targetCapacityKw against low-stage condCapKw
+            )
+            if (lRes == null) {
+                return emptyError(fluid, input.configType, "低温级: ${lErr ?: "计算失败"}")
+            }
+            lowRes = lRes
+        } else {
+            val (lRes, lErr) = solveSingleStage(
+                fluid = fluid,
+                evapTC = input.evapTC,
+                condTC = input.cascadeMidTC,
+                superheatK = input.superheatK,
+                subcoolingK = input.subcoolingK,
+                etaIs = input.isentropicEff,
+                etaVol = input.volumetricEff,
+                suctionDpBar = input.suctionDpBar,
+                dischargeDpBar = input.dischargeDpBar,
+                useIhx = false,
+                ihxEff = 0.0,
+                tempBasis = input.tempBasis,
+                lockMode = input.lockMode,
+                targetCapacityKw = input.capacityKw,
+                targetDispM3h = input.displacementM3h,
+                isHeatPump = false
+            )
+            if (lRes == null) {
+                return emptyError(fluid, input.configType, "低温级: ${lErr ?: "计算失败"}")
+            }
+            lowRes = lRes
+
+            val (hRes, hErr) = solveSingleStage(
+                fluid = highFluid,
+                evapTC = highEvapTC,
+                condTC = input.condTC,
+                superheatK = input.superheatK,
+                subcoolingK = input.subcoolingK,
+                etaIs = input.isentropicEff,
+                etaVol = input.volumetricEff,
+                suctionDpBar = 0.0,
+                dischargeDpBar = 0.0,
+                useIhx = false,
+                ihxEff = 0.0,
+                tempBasis = input.tempBasis,
+                lockMode = LockMode.CAPACITY,
+                targetCapacityKw = lowRes.condCapKw,
+                targetDispM3h = 0.0,
+                isHeatPump = false
+            )
+            if (hRes == null) {
+                return emptyError(fluid, input.configType, "高温级(${highFluid.displayName}): ${hErr ?: "计算失败"}")
+            }
+            highRes = hRes
         }
 
         val totalWork = lowRes.compWorkKw + highRes.compWorkKw
@@ -382,7 +442,9 @@ object CycleCalculator {
             highCompWorkKw = highRes.compWorkKw,
             highPressureRatio = highRes.pressureRatio,
             highDischargeTC = highRes.dischargeTC,
-            highMassFlowKgS = highRes.massFlowKgS
+            highMassFlowKgS = highRes.massFlowKgS,
+            highTheoreticalDispM3h = highRes.theoreticalDispM3h,
+            lowCompWorkKw = lowRes.compWorkKw
         )
     }
 
