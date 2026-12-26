@@ -19,6 +19,7 @@ add_library(refengine SHARED native_engine.cpp)
 
 target_include_directories(refengine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/CoolProp/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/CoolProp/src
     ${CMAKE_CURRENT_SOURCE_DIR}/CoolProp/externals/fmtlib/include
 )
 

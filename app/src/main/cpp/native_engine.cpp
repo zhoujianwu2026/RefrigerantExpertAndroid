@@ -12,6 +12,7 @@
 
 #include "AbstractState.h"
 #include "CoolProp.h"
+#include "Backends/Helmholtz/MixtureParameters.h"
 
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "RefEngine", __VA_ARGS__)
 
