@@ -138,7 +138,7 @@ fun CycleScreen(vm: MainViewModel, onShowToast: (String) -> Unit) {
                     }
                     Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                     if (isCascade) {
-                        // Row 2 (Cascade): Both Low-Stage & High-Stage Compressor Displacements for easy selection
+                        // Row 2 (Cascade): Both Low-Stage & High-Stage Compressor Displacements
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -156,21 +156,43 @@ fun CycleScreen(vm: MainViewModel, onShowToast: (String) -> Unit) {
                                 highlight = inp.lockMode != LockMode.HIGH_DISPLACEMENT
                             )
                         }
+                        // Row 3 (Cascade): Low-stage heating cap + mass flow, High-stage cooling cap + mass flow
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            MiniMetric("低温/高温功耗", "${u.formatCap(res.lowCompWorkKw ?: Double.NaN)} / ${u.formatCap(res.highCompWorkKw ?: Double.NaN)}", Modifier.weight(1f))
-                            MiniMetric("高温压比/排温", "${String.format("%.2f", res.highPressureRatio ?: Double.NaN)} / ${u.formatT(res.highDischargeTC ?: Double.NaN)}${u.tUnit}", Modifier.weight(1f))
+                            MiniMetric(
+                                "低温制热量 / 循环量",
+                                "${u.formatCap(res.lowCondCapKw ?: Double.NaN)} ${u.capUnit} / ${u.formatFlow(res.massFlowKgS)} ${u.flowUnit}",
+                                Modifier.weight(1f)
+                            )
+                            MiniMetric(
+                                "高温制冷量 / 循环量",
+                                "${u.formatCap(res.highEvapCapKw ?: Double.NaN)} ${u.capUnit} / ${u.formatFlow(res.highMassFlowKgS ?: Double.NaN)} ${u.flowUnit}",
+                                Modifier.weight(1f)
+                            )
+                        }
+                        // Row 4 (Cascade): Power, High PR/Disch, Expansion Valve Qualities
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            MiniMetric("低/高温功耗", "${u.formatCap(res.lowCompWorkKw ?: Double.NaN)} / ${u.formatCap(res.highCompWorkKw ?: Double.NaN)}", Modifier.weight(1f))
+                            MiniMetric(
+                                "低/高节流干度",
+                                "${String.format("%.3f", res.expansionQuality)} / ${String.format("%.3f", res.highExpansionQuality ?: Double.NaN)}",
+                                Modifier.weight(1f)
+                            )
                         }
                     } else {
-                        // Row 2 (Single/IHX/HP): 排量 | 流量
+                        // Row 2 (Single/IHX/HP): 排量 | 流量 | 膨胀阀出口干度
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             MiniMetric("理论排量", "${u.formatDisp(res.theoreticalDispM3h)} ${u.dispUnit}", Modifier.weight(1f))
                             MiniMetric("质量流量", "${u.formatFlow(res.massFlowKgS)} ${u.flowUnit}", Modifier.weight(1f))
+                            MiniMetric("节流出口干度", String.format("%.3f", res.expansionQuality), Modifier.weight(1f))
                         }
                     }
                 }
@@ -213,7 +235,7 @@ fun CycleScreen(vm: MainViewModel, onShowToast: (String) -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            if (inp.configType == CycleConfigType.CASCADE) "低温级压焓图 (${fluid.displayName})"
+                            if (inp.configType == CycleConfigType.CASCADE) "双级复叠压焓图 (${fluid.displayName} + ${inp.cascadeHighFluidId})"
                             else "实时压焓图 log p-h (${inp.configType.shortLabel})",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
@@ -408,6 +430,7 @@ fun CycleScreen(vm: MainViewModel, onShowToast: (String) -> Unit) {
                         TableCell("h (${u.hUnit})", 72.dp, bold = true)
                         TableCell("s (${u.sUnit})", 82.dp, bold = true)
                         TableCell("ρ (${u.rhoUnit})", 68.dp, bold = true)
+                        TableCell("干度 x", 58.dp, bold = true)
                     }
                     Divider(color = MaterialTheme.colorScheme.outline)
                     res.states.forEach { pt ->
@@ -419,6 +442,12 @@ fun CycleScreen(vm: MainViewModel, onShowToast: (String) -> Unit) {
                             TableCell(u.formatH(pt.state.hKjKg), 72.dp)
                             TableCell(u.formatS(pt.state.sKjKgK), 82.dp)
                             TableCell(u.formatRho(pt.state.rhoKgM3), 68.dp)
+                            TableCell(
+                                if (pt.state.quality.isFinite() && pt.state.quality in 0.0..1.0)
+                                    String.format("%.3f", pt.state.quality)
+                                else "—",
+                                58.dp
+                            )
                         }
                     }
                 }

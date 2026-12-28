@@ -15,7 +15,8 @@ data class FluidState(
     val muUPaS: Double,
     val kMWmK: Double,
     val prandtl: Double,
-    val sigmaMNm: Double
+    val sigmaMNm: Double,
+    val quality: Double = Double.NaN
 ) {
     val specificVolumeM3Kg: Double get() = if (rhoKgM3 > 0) 1.0 / rhoKgM3 else Double.NaN
     val kinematicViscosityMm2S: Double get() = if (rhoKgM3 > 0) muUPaS / rhoKgM3 else Double.NaN
@@ -80,6 +81,7 @@ object CoolPropBridge {
     private fun DoubleArray?.toFluidState(): FluidState? {
         if (this == null || this.size < 10) return null
         if (!this[0].isFinite() || !this[1].isFinite() || !this[3].isFinite()) return null
+        val qVal = if (this.size >= 11 && this[10].isFinite() && this[10] in 0.0..1.0) this[10] else Double.NaN
         return FluidState(
             tC = this[0],
             pBar = this[1],
@@ -90,7 +92,8 @@ object CoolPropBridge {
             muUPaS = this[6],
             kMWmK = this[7],
             prandtl = this[8],
-            sigmaMNm = this[9]
+            sigmaMNm = this[9],
+            quality = qVal
         )
     }
 

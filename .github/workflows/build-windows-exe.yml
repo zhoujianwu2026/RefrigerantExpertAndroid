@@ -1,0 +1,72 @@
+name: Build Windows EXE (CoolProp Offline)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'desktop_win/**'
+      - '.github/workflows/build-windows-exe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies (CoolProp, PySide6, Matplotlib, PyInstaller)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r desktop_win/requirements.txt
+
+      - name: Smoke test CoolProp calculations
+        run: |
+          python -c "
+          import sys; sys.path.insert(0, 'desktop_win')
+          from engine import FLUID_MAP
+          from calculations import calculate_cycle, CycleInput
+          for fid in ['R-410A', 'R-515B', 'R-1233zd(E)', 'R-407C', 'R-32', 'R-142b', 'R-245fa']:
+              res = calculate_cycle(FLUID_MAP[fid], CycleInput(evap_tc=-5, cond_tc=65 if fid=='R-410A' else 45))
+              assert res.error_message is None, f'{fid}: {res.error_message}'
+              print(f'{fid}: EER={res.cop_cooling:.2f}, COPh={res.cop_heating:.2f}')
+          "
+
+      - name: Build standalone Windows EXE
+        run: |
+          pyinstaller --noconfirm --onefile --windowed `
+            --name "RefrigerantExpert-Windows-v1.0.4" `
+            --paths desktop_win `
+            --hidden-import CoolProp `
+            --hidden-import CoolProp.CoolProp `
+            desktop_win/main.py
+
+      - name: Upload EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RefrigerantExpert-Windows-EXE
+          path: dist/RefrigerantExpert-Windows-v1.0.4.exe
+          retention-days: 90
+
+      - name: Publish Windows EXE Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: win-v1.0.4-build-${{ github.run_number }}
+          name: 制冷剂计算助手 Windows 版 v1.0.4 (Build ${{ github.run_number }})
+          body: |
+            Windows 独立免安装单文件版（内置 CoolProp 离线引擎，支持全部 14 种制冷剂）。
+            - 复叠模式新增：低温级制热量/冷媒循环量、高温级制冷量/冷媒循环量，同图显示高低温双循环 P-h 图
+            - 所有循环膨胀阀出口均输出冷媒干度 x
+            直接下载 `RefrigerantExpert-Windows-v1.0.4.exe` 双击即可运行。
+          files: dist/RefrigerantExpert-Windows-v1.0.4.exe
+          make_latest: false

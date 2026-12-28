@@ -74,13 +74,20 @@ data class CycleResult(
     val domeLiquid: List<PhPoint>,
     val domeVapor: List<PhPoint>,
     val loopPoints: List<PhPoint>,
-    // Optional cascade high-stage metrics
+    val expansionQuality: Double = Double.NaN,
+    // Optional cascade high-stage & low-stage breakdown metrics
+    val lowCondCapKw: Double? = null,
+    val highEvapCapKw: Double? = null,
     val highCompWorkKw: Double? = null,
     val highPressureRatio: Double? = null,
     val highDischargeTC: Double? = null,
     val highMassFlowKgS: Double? = null,
     val highTheoreticalDispM3h: Double? = null,
     val lowCompWorkKw: Double? = null,
+    val highExpansionQuality: Double? = null,
+    val highDomeLiquid: List<PhPoint> = emptyList(),
+    val highDomeVapor: List<PhPoint> = emptyList(),
+    val highLoopPoints: List<PhPoint> = emptyList(),
     val errorMessage: String? = null
 )
 
@@ -208,8 +215,11 @@ object CycleCalculator {
             ?: return null to "实际排气状态计算失败 (${CoolPropBridge.lastError().take(80)})"
 
         // Isenthalpic expansion
-        val s4 = CoolPropBridge.resolveHP(fluid, s3Exp.hKjKg, pe)
+        val s4Raw = CoolPropBridge.resolveHP(fluid, s3Exp.hKjKg, pe)
             ?: return null to "节流出口状态计算失败 (${CoolPropBridge.lastError().take(80)})"
+        val q4 = if (s4Raw.quality.isFinite()) s4Raw.quality
+        else ((s4Raw.hKjKg - evapBub.hKjKg) / (evapDew.hKjKg - evapBub.hKjKg)).coerceIn(0.0, 1.0)
+        val s4 = s4Raw.copy(quality = q4)
 
         val qEvapUnit = s1Evap.hKjKg - s4.hKjKg
         val qCondUnit = s2.hKjKg - s3Cond.hKjKg
@@ -296,7 +306,8 @@ object CycleCalculator {
             states = states,
             domeLiquid = domeL,
             domeVapor = domeV,
-            loopPoints = loop
+            loopPoints = loop,
+            expansionQuality = q4
         ) to null
     }
 
@@ -444,12 +455,18 @@ object CycleCalculator {
             copCooling = sysCopC,
             copHeating = sysCopH,
             states = mergedStates,
+            lowCondCapKw = lowRes.condCapKw,
+            highEvapCapKw = highRes.evapCapKw,
             highCompWorkKw = highRes.compWorkKw,
             highPressureRatio = highRes.pressureRatio,
             highDischargeTC = highRes.dischargeTC,
             highMassFlowKgS = highRes.massFlowKgS,
             highTheoreticalDispM3h = highRes.theoreticalDispM3h,
-            lowCompWorkKw = lowRes.compWorkKw
+            lowCompWorkKw = lowRes.compWorkKw,
+            highExpansionQuality = highRes.expansionQuality,
+            highDomeLiquid = highRes.domeLiquid,
+            highDomeVapor = highRes.domeVapor,
+            highLoopPoints = highRes.loopPoints
         )
     }
 

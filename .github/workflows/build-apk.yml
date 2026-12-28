@@ -50,8 +50,8 @@ jobs:
       - name: Rename APKs for phone download
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/RefrigerantExpert-v1.0.3-arm64-release.apk
-          cp app/build/outputs/apk/debug/app-debug.apk dist/RefrigerantExpert-v1.0.3-arm64-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/RefrigerantExpert-v1.0.4-arm64-release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/RefrigerantExpert-v1.0.4-arm64-debug.apk
           ls -lh dist/
 
       - name: Upload Release APK Artifact
@@ -64,11 +64,12 @@ jobs:
       - name: Publish GitHub Release (direct phone download)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.3-build-${{ github.run_number }}
-          name: 制冷剂计算助手 v1.0.3 (Build ${{ github.run_number }})
+          tag_name: v1.0.4-build-${{ github.run_number }}
+          name: 制冷剂计算助手 v1.0.4 (Build ${{ github.run_number }})
           body: |
-            - 将 R-410A、R-407C、R-404A 切换为 CoolProp 原生伪纯质高精度 Helmholtz EOS，彻底解决 R-410A 冷凝温度超过 55℃ 的收敛失败问题，支持计算至 65℃+（接近临界点 71.3℃）
-            - 同时大幅提升计算速度与等熵/压焓求解稳定性
-            推荐直接下载 `RefrigerantExpert-v1.0.3-arm64-release.apk` 覆盖安装。
+            - 复叠模式新增：低温级制热量/冷媒循环量、高温级制冷量/冷媒循环量
+            - 复叠模式 P-h 压焓图同图叠加显示低温级与高温级两个循环
+            - 所有循环膨胀阀出口均输出冷媒干度 x（摘要卡片与状态点明细表同步展示）
+            推荐直接下载 `RefrigerantExpert-v1.0.4-arm64-release.apk` 覆盖安装。
           files: dist/*.apk
           make_latest: true

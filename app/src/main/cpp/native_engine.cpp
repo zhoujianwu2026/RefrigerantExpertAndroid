@@ -117,7 +117,7 @@ double safeCall(std::function<double()> fn) {
     }
 }
 
-void fillStateArray(CoolProp::AbstractState* st, double out[10]) {
+void fillStateArray(CoolProp::AbstractState* st, double out[11]) {
     out[0] = safeCall([&] { return st->T() - 273.15; });      // T [C]
     out[1] = safeCall([&] { return st->p() / 1e5; });         // P [bar]
     out[2] = safeCall([&] { return st->rhomass(); });         // rho [kg/m3]
@@ -128,6 +128,7 @@ void fillStateArray(CoolProp::AbstractState* st, double out[10]) {
     out[7] = safeCall([&] { return st->conductivity() * 1e3; }); // k [mW/m/K]
     out[8] = safeCall([&] { return st->Prandtl(); });         // Pr [-]
     out[9] = safeCall([&] { return st->surface_tension() * 1e3; }); // sigma [mN/m]
+    out[10] = safeCall([&] { return st->Q(); });              // Q [0..1] in two-phase
 }
 
 std::string jstr(JNIEnv* env, jstring s) {
@@ -185,11 +186,11 @@ Java_com_hvacr_refrigerantexpert_engine_CoolPropBridge_nativeEvalState(
             default:
                 return nullptr;
         }
-        double vals[10];
+        double vals[11];
         fillStateArray(st.get(), vals);
-        jdoubleArray out = env->NewDoubleArray(10);
+        jdoubleArray out = env->NewDoubleArray(11);
         if (!out) return nullptr;
-        env->SetDoubleArrayRegion(out, 0, 10, vals);
+        env->SetDoubleArrayRegion(out, 0, 11, vals);
         return out;
     } catch (const std::exception& e) {
         g_lastError = e.what();
